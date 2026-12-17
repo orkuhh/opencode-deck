@@ -1,0 +1,22 @@
+{
+  "name": "opencode-deck",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Floating workspace card for OpenCode Desktop: project switcher, editor launcher, project scripts, and connected provider usage.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/orkuhh/opencode-deck.git"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./gui-experimental": "./gui/plugin.toml"
+  },
+  "files": [
+    "src",
+    "gui"
+  ],
+  "peerDependencies": {
+    "@opencode/plugin": "*"
+  }
+}

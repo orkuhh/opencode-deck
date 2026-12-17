@@ -22,13 +22,14 @@ async function loadSnapshot(server, directory, util, options) {
     const statsPath = "/api/experimental/session/stats?from=" + start.getTime() + "&to=" + now + "&tools=none";
     const includeInfo = !options || options.includeInfo !== false;
 
-    const [info, projects, providers, credentials, limits, stats] = await Promise.all([
+    const [info, projects, providers, credentials, limits, stats, sessions] = await Promise.all([
         includeInfo ? getJson(server, "/api/info") : Promise.resolve({ ok: true, data: null }),
         getJson(server, "/api/project"),
         getJson(server, "/api/provider" + location),
         getJson(server, "/api/credential"),
         getJson(server, "/api/experimental/usage/limits" + location),
         getJson(server, statsPath),
+        getJson(server, "/api/session?parentID=null&archived=false&limit=100"),
     ]);
 
     const providerList = providers.ok && providers.data && Array.isArray(providers.data.data) ? providers.data.data : undefined;
@@ -48,6 +49,7 @@ async function loadSnapshot(server, directory, util, options) {
         credentials: credList,
         limits: limitsValue,
         stats: stats.ok && stats.data && stats.data.data ? stats.data.data : undefined,
+        sessions: sessions.ok && sessions.data && Array.isArray(sessions.data.data) ? sessions.data.data : undefined,
         errors: {
             info: info.ok ? null : info.error,
             projects: projects.ok ? null : projects.error,
@@ -55,6 +57,7 @@ async function loadSnapshot(server, directory, util, options) {
             credentials: credentials.ok ? null : credentials.error,
             limits: limits.ok ? null : limits.error,
             stats: stats.ok ? null : stats.error,
+            sessions: sessions.ok ? null : sessions.error,
         },
     };
 }

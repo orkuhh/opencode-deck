@@ -23,6 +23,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const Server = ctx.GetService("Server");
     const Servers = ctx.GetService("Servers");
     const Sessions = ctx.GetService("Sessions");
+    const Tabs = ctx.GetService("Tabs");
     const Store = ctx.GetService("Store");
     const Composer = ctx.GetService("Composer");
     const Workspace = ctx.GetService("Workspace");
@@ -48,6 +49,8 @@ module.exports = plugin.defineWindow((ctx) => {
         requestedDirectory: "",
         info: null,
         projects: [],
+        sessions: [],
+        expandedProjectKey: null,
         providers: [],
         credentials: [],
         limits: null,
@@ -152,6 +155,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     state.limitsKnown = true;
                 }
                 if (snap.stats) state.stats = snap.stats;
+                if (snap.sessions) state.sessions = snap.sessions;
                 state.error =
                     snap.errors.limits ||
                     snap.errors.stats ||
@@ -245,6 +249,7 @@ module.exports = plugin.defineWindow((ctx) => {
         if (want) {
             panelStore.Set({ open: true });
             state.view = "main";
+            state.expandedProjectKey = null;
             startSideWatch();
             fire();
             if (!state.loaded || Date.now() - state.loadedAt > 15000) void refresh();
@@ -253,6 +258,7 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         if (dialogOpen) closeScriptDialog();
         stopSideWatch();
+        state.expandedProjectKey = null;
         panelStore.Set({ open: false });
         fire();
     }
@@ -305,11 +311,30 @@ module.exports = plugin.defineWindow((ctx) => {
         try {
             Layout.NewDraft(project.canonical);
             state.view = "main";
+            state.expandedProjectKey = null;
             fire();
             scheduleRefresh();
         } catch (err) {
             Toast.Error("Couldn't open project", errorMessage(err));
         }
+    }
+
+    function toggleProjectThreads(projectKey) {
+        state.expandedProjectKey = state.expandedProjectKey === projectKey ? null : projectKey;
+        fire();
+    }
+
+    function openSession(sessionId) {
+        try {
+            Tabs.Open({ sessionId, focus: true });
+        } catch (err) {
+            Toast.Error("Couldn't open thread", errorMessage(err));
+            return;
+        }
+        state.view = "main";
+        state.expandedProjectKey = null;
+        fire();
+        scheduleRefresh();
     }
 
     function openProject() {
@@ -521,6 +546,19 @@ module.exports = plugin.defineWindow((ctx) => {
         const projects = state.projects
             .slice()
             .sort((a, b) => util.numeric(b.time && b.time.active) - util.numeric(a.time && a.time.active));
+        const routed = Sessions.Routed();
+        const activeSessionId = routed && routed.id ? routed.id : "";
+        const liveSessions = Sessions.List() || [];
+        const threadsByProject = {};
+        for (const proj of projects) {
+            threadsByProject[proj.id || proj.canonical] = util.projectIdleThreads(
+                proj,
+                liveSessions,
+                state.sessions,
+                activeSessionId,
+                IS_WIN
+            );
+        }
         const apps = Workspace.OpenInApps() || [];
         const prefs = prefsStore.Get() || {};
         const preferred = util.pickPreferredApp(apps, prefs.editorId || null);
@@ -535,6 +573,8 @@ module.exports = plugin.defineWindow((ctx) => {
             currentProjectId: project.id || "",
             directory,
             projects,
+            threadsByProject,
+            expandedProjectKey: state.expandedProjectKey,
             apps,
             preferredApp: preferred,
             preferredAppId: preferred ? preferred.id : null,
@@ -553,6 +593,7 @@ module.exports = plugin.defineWindow((ctx) => {
         setView: (next) => {
             if (state.view === next) return;
             state.view = next;
+            if (next !== "projects") state.expandedProjectKey = null;
             fire();
             if (Date.now() - state.loadedAt > 30000) void refresh();
         },
@@ -561,6 +602,8 @@ module.exports = plugin.defineWindow((ctx) => {
         openInPreferred,
         openInEditor: openEditor,
         switchProject,
+        toggleProjectThreads,
+        openSession,
         openProject,
         openAddScript,
         openEditScript,
@@ -686,12 +729,30 @@ module.exports = plugin.defineWindow((ctx) => {
             const prefsNow = prefsStore.Get() || {};
             const appsNow = Workspace.OpenInApps() || [];
             const preferredNow = util.pickPreferredApp(appsNow, prefsNow.editorId || null);
+            const liveSig =
+                state.view === "projects"
+                    ? (Sessions.List() || [])
+                          .map((item) =>
+                              item && item.id
+                                  ? item.id +
+                                    ":" +
+                                    (item.busy ? "1" : "0") +
+                                    ":" +
+                                    (item.status || "") +
+                                    ":" +
+                                    (item.updated || item.created || "")
+                                  : ""
+                          )
+                          .join(",")
+                    : "";
             const version = [
                 panelStore.Version(),
                 scriptsStore.Version(),
                 prefsStore.Version(),
                 changed.Version(),
                 state.view,
+                state.expandedProjectKey || "",
+                liveSig,
                 directory,
                 envName(),
                 preferredNow ? preferredNow.id || "" : "",
@@ -739,6 +800,9 @@ module.exports = plugin.defineWindow((ctx) => {
             fire();
             scheduleRefresh();
         }
+    });
+    Sessions.Changed.Connect(() => {
+        if (state.view === "projects") fire();
     });
     Sessions.RoutedChanged.Connect(() => {
         fire();

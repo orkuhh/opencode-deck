@@ -72,6 +72,28 @@ function formatReset(at) {
     return months[date.getMonth()] + " " + date.getDate();
 }
 
+function formatAge(at) {
+    let target;
+    if (typeof at === "string") {
+        const text = at.trim();
+        target = /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : Date.parse(text);
+    } else {
+        target = numeric(at);
+    }
+    if (!target || !Number.isFinite(target)) return "";
+    const diff = Date.now() - target;
+    if (diff < 60000) return "now";
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 60) return minutes + "m";
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return hours + "h";
+    const days = Math.floor(hours / 24);
+    if (days < 7) return days + "d";
+    const date = new Date(target);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return months[date.getMonth()] + " " + date.getDate();
+}
+
 function stripSlash(value) {
     return String(value || "").replace(/[\\/]+$/, "");
 }
@@ -268,6 +290,55 @@ function layoutWatchChanged(prev, next) {
     return Boolean(prev.narrow) !== Boolean(next.narrow);
 }
 
+function projectIdleThreads(project, liveSessions, serverSessions, activeSessionId, isWindows) {
+    if (!project) return [];
+    const byId = new Map();
+    for (const item of Array.isArray(serverSessions) ? serverSessions : []) {
+        if (!item || !item.id) continue;
+        byId.set(item.id, { id: item.id, live: null, server: item });
+    }
+    for (const item of Array.isArray(liveSessions) ? liveSessions : []) {
+        if (!item || !item.id) continue;
+        const existing = byId.get(item.id);
+        if (existing) existing.live = item;
+        else byId.set(item.id, { id: item.id, live: item, server: null });
+    }
+    const out = [];
+    for (const entry of byId.values()) {
+        const live = entry.live;
+        const server = entry.server;
+        if ((live && live.parentId) || (server && server.parentID)) continue;
+        const sessionProjectId = (live && live.projectId) || (server && server.projectID) || "";
+        const sessionDir = (live && live.directory) || (server && server.location && server.location.directory) || "";
+        const byProject =
+            sessionProjectId && project.id
+                ? sessionProjectId === project.id
+                : isInside(sessionDir, project.canonical, isWindows);
+        if (!byProject) continue;
+        if (live) {
+            if (live.busy || (live.status && live.status !== "idle")) continue;
+        } else {
+            const time = server.time || {};
+            if (numeric(time.busy) > numeric(time.idle)) continue;
+        }
+        const serverTime = server && server.time ? server.time : {};
+        const updated =
+            numeric(live && live.updated) ||
+            numeric(serverTime.updated) ||
+            numeric(live && live.created) ||
+            numeric(serverTime.created) ||
+            0;
+        out.push({
+            id: entry.id,
+            title: (live && live.title) || (server && server.title) || "Untitled",
+            updated,
+            active: entry.id === activeSessionId,
+        });
+    }
+    out.sort((a, b) => b.updated - a.updated);
+    return out;
+}
+
 module.exports = {
     numeric,
     formatCompact,
@@ -277,6 +348,8 @@ module.exports = {
     formatCost,
     formatPercent,
     formatReset,
+    formatAge,
+    projectIdleThreads,
     stripSlash,
     keyFor,
     sameDir,

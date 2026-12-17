@@ -556,50 +556,138 @@ function renderProjectsView(s, a) {
         );
     } else {
         const rows = s.projects.map((project, idx) => {
+            const projKey = project.id || project.canonical || String(idx);
             const current =
                 (project.id && project.id === s.currentProjectId) ||
                 (!project.id && util.sameDir(project.canonical, s.projectPath, s.isWindows));
-            return ui.row(
-                {
-                    key: "project-" + (project.id || project.canonical || idx),
-                    w: "full",
-                    minH: 44,
-                    px: 10,
-                    py: 4,
-                    gap: 8,
-                    align: "center",
-                    radius: 8,
-                    selected: Boolean(current),
-                    hover: "surface-hover",
-                    hoverTransition: "instant",
-                    onPress: () => a.switchProject(project),
-                },
-                [
-                    ui.icon(current ? "check" : "folder", {
-                        key: "project-icon",
-                        size: 15,
-                        color: current ? "icon-strong" : "icon-base",
+            const threads = (s.threadsByProject && s.threadsByProject[projKey]) || [];
+            const expanded = s.expandedProjectKey === projKey;
+            const rowKids = [
+                ui.row(
+                    {
+                        key: "project-main-" + projKey,
+                        grow: 1,
+                        minW: 0,
+                        gap: 8,
+                        align: "center",
+                        onPress: () => a.switchProject(project),
+                    },
+                    [
+                        ui.icon(current ? "check" : "folder", {
+                            key: "project-icon",
+                            size: 15,
+                            color: current ? "icon-strong" : "icon-base",
+                        }),
+                        ui.col({ key: "project-text", grow: 1, minW: 0, gap: 1 }, [
+                            ui.text(util.projectLabel(project, project.canonical), {
+                                key: "project-name",
+                                size: 13,
+                                color: "text-chrome",
+                                truncate: true,
+                                noWrap: true,
+                            }),
+                            ui.text(project.canonical, {
+                                key: "project-path",
+                                size: 10,
+                                color: "text-weak",
+                                truncate: true,
+                                noWrap: true,
+                            }),
+                        ]),
+                    ]
+                ),
+            ];
+            if (threads.length > 0) {
+                rowKids.push(
+                    ui.text(String(threads.length), {
+                        key: "project-thread-count-" + projKey,
+                        size: 10,
+                        color: "text-weak",
+                        tabular: true,
                     }),
-                    ui.col({ key: "project-text", grow: 1, minW: 0, gap: 1 }, [
-                        ui.text(util.projectLabel(project, project.canonical), {
-                            key: "project-name",
-                            size: 13,
-                            color: "text-chrome",
-                            truncate: true,
-                            noWrap: true,
-                        }),
-                        ui.text(project.canonical, {
-                            key: "project-path",
-                            size: 10,
-                            color: "text-weak",
-                            truncate: true,
-                            noWrap: true,
-                        }),
-                    ]),
-                ]
-            );
+                    ui.iconButton({
+                        key: "project-threads-toggle-" + projKey,
+                        icon: expanded ? "chevron-up" : "chevron-down",
+                        label: (expanded ? "Hide" : "Show") + " idle threads",
+                        help: threads.length + (threads.length === 1 ? " idle thread" : " idle threads"),
+                        variant: "ghost",
+                        size: "small",
+                        onPress: () => a.toggleProjectThreads(projKey),
+                    })
+                );
+            }
+            const wrapKids = [
+                ui.row(
+                    {
+                        key: "project-" + projKey,
+                        w: "full",
+                        minH: 44,
+                        px: 10,
+                        py: 4,
+                        gap: 8,
+                        align: "center",
+                        radius: 8,
+                        selected: Boolean(current),
+                        hover: "surface-hover",
+                        hoverTransition: "instant",
+                    },
+                    rowKids
+                ),
+            ];
+            if (expanded && threads.length > 0) {
+                wrapKids.push(
+                    ui.col(
+                        { key: "project-threads-" + projKey, w: "full", pl: 20, pr: 4, py: 2, gap: 1 },
+                        threads.map((thread) => {
+                            const kids = [
+                                ui.icon(thread.active ? "check" : "comment", {
+                                    key: "thread-icon-" + thread.id,
+                                    size: 13,
+                                    color: thread.active ? "icon-strong" : "icon-weak",
+                                }),
+                                ui.text(thread.title, {
+                                    key: "thread-title-" + thread.id,
+                                    size: 12,
+                                    color: "text-chrome",
+                                    grow: 1,
+                                    truncate: true,
+                                    noWrap: true,
+                                }),
+                            ];
+                            const age = util.formatAge(thread.updated);
+                            if (age) {
+                                kids.push(
+                                    ui.text(age, {
+                                        key: "thread-age-" + thread.id,
+                                        size: 10,
+                                        color: "text-weak",
+                                        tabular: true,
+                                    })
+                                );
+                            }
+                            return ui.row(
+                                {
+                                    key: "thread-" + thread.id,
+                                    w: "full",
+                                    h: 30,
+                                    px: 8,
+                                    gap: 6,
+                                    align: "center",
+                                    radius: 6,
+                                    hover: "surface-hover",
+                                    hoverTransition: "instant",
+                                    selected: Boolean(thread.active),
+                                    onPress: () => a.openSession(thread.id),
+                                },
+                                kids
+                            );
+                        })
+                    )
+                );
+            }
+            return ui.col({ key: "project-wrap-" + projKey, w: "full", gap: 1 }, wrapKids);
         });
-        out.push(ui.col({ key: "projects-list", w: "full", gap: 2, maxH: 300, scrollY: true }, rows));
+        out.push(ui.col({ key: "projects-list", w: "full", gap: 2, maxH: 340, scrollY: true }, rows));
     }
     out.push(ui.divider({ key: "projects-sep", my: 3 }));
     out.push(

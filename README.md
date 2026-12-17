@@ -4,7 +4,7 @@ A floating workspace card for OpenCode Desktop. Keeps your active project, edito
 
 ## Features
 
-- **Project switcher**: Displays the current host and project folder, reveals the folder in your file manager, switches between known projects, and adds new projects.
+- **Project switcher**: Displays the current host and project folder, reveals the folder in your file manager, switches between known projects, and adds new projects. Projects with idle threads show an expand dropdown to jump straight into an existing thread.
 - **Open in editor**: Launches the active project in your preferred installed editor (defaults to VS Code when installed) and remembers the last editor you picked.
 - **Project scripts**: Add, edit, delete, and run custom shell commands per project. Scripts persist across restarts and run in a terminal tab of the active session.
 - **Provider usage**: Shows compact OpenCode Go allowance bars (5-hour, weekly, monthly) with inline reset times, OpenCode Console budgets when configured, and today's local step and token activity for every connected provider. OpenAI links directly to ChatGPT usage.

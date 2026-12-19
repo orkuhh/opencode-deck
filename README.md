@@ -8,7 +8,7 @@ A floating workspace card for OpenCode Desktop. Keeps your active project, edito
 - **Open in editor**: Launches the active project in your preferred installed editor (defaults to VS Code when installed) and remembers the last editor you picked.
 - **Project scripts**: Add, edit, delete, and run custom shell commands per project. Scripts persist across restarts and run in a terminal tab of the active session.
 - **Provider usage**: Shows compact OpenCode Go allowance bars (5-hour, weekly, monthly) with inline reset times, OpenCode Console budgets when configured, and today's local step and token activity for every connected provider. OpenAI links directly to ChatGPT usage.
-- **Stay out of the way**: Auto-hides while the right-hand side panel (Review, Files, Terminal, Browser, Media, Context), a dialog, a narrow window, or a non-composer screen is open, and returns automatically when closed. Usage updates silently in the background.
+- **Stay out of the way**: Only shows in active threads (root session views). Auto-hides on Settings, Automations, Home, new session drafts, subagent views, right-hand side panels (Review, Files, Terminal, Browser, Media, Context), dialogs, and narrow windows, and returns automatically when back in a thread. Usage updates silently in the background.
 
 ## Install
 
@@ -38,7 +38,7 @@ Hover the top-right header of the card to reveal the close button. Click any sav
 
 ## Capabilities and privacy
 
-Declared in `gui/plugin.toml` (OpenCode GUI plugin contract `1.21`):
+Declared in `gui/plugin.toml` (OpenCode GUI plugin contract `1.22`):
 
 - `terminal`: Starts project scripts in session terminal tabs.
 - `workspace-write`: Required by `Workspace.OpenIn` to launch an editor on the project folder.

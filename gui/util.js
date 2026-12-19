@@ -277,6 +277,7 @@ function budgetTitle(budget) {
 
 function shouldShowPanel(layout) {
     if (!layout.open) return false;
+    if (layout.routeKind !== "session") return false;
     if (layout.composerActive === false) return false;
     if (layout.narrow) return false;
     if (layout.dialogOpen || layout.anyDialogOpen) return false;
@@ -287,6 +288,7 @@ function shouldShowPanel(layout) {
 function layoutWatchChanged(prev, next) {
     if (Boolean(prev.sideOpen) !== Boolean(next.sideOpen)) return true;
     if (Boolean(prev.composerActive) !== Boolean(next.composerActive)) return true;
+    if (prev.routeKind !== next.routeKind) return true;
     return Boolean(prev.narrow) !== Boolean(next.narrow);
 }
 

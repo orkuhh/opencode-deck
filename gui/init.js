@@ -62,6 +62,7 @@ module.exports = plugin.defineWindow((ctx) => {
         sideOpen: false,
         narrow: false,
         composerActive: true,
+        routeKind: "",
     };
     let dialogDraft = null;
     let dialogOpen = false;
@@ -184,19 +185,27 @@ module.exports = plugin.defineWindow((ctx) => {
     }
 
     function watchSideRegion() {
-        if (disposed || !openState() || sideTimer) return;
+        if (disposed || !openState() || state.routeKind !== "session" || !state.composerActive || sideTimer) return;
         sideTimer = task.delay(0.25, () => {
             sideTimer = null;
-            if (disposed || !openState()) return;
+            if (disposed || !openState() || state.routeKind !== "session" || !state.composerActive) return;
             syncLayoutState(false);
             watchSideRegion();
         });
     }
 
+    function syncSideWatch() {
+        if (disposed || !openState() || state.routeKind !== "session" || !state.composerActive) {
+            stopSideWatch();
+            return;
+        }
+        watchSideRegion();
+    }
+
     function startSideWatch() {
         if (disposed || !openState()) return;
         syncLayoutState(false);
-        watchSideRegion();
+        syncSideWatch();
     }
 
     function syncLayoutState(deferFire) {
@@ -205,6 +214,7 @@ module.exports = plugin.defineWindow((ctx) => {
         state.sideOpen = next.sideOpen;
         state.narrow = next.narrow;
         state.composerActive = next.composerActive;
+        state.routeKind = next.routeKind;
         if (deferFire) task.defer(() => fire());
         else fire();
         return true;
@@ -234,17 +244,46 @@ module.exports = plugin.defineWindow((ctx) => {
         return false;
     }
 
+    function routeKindValue() {
+        if (typeof App.Route === "function") {
+            const route = App.Route();
+            return route && typeof route.kind === "string" ? route.kind : "";
+        }
+        return Sessions.Routed() ? "session" : "";
+    }
+
+    function panelPressed() {
+        return util.shouldShowPanel({
+            open: openState(),
+            routeKind: state.routeKind,
+            composerActive: state.composerActive,
+            narrow: state.narrow,
+            sideOpen: state.sideOpen,
+        });
+    }
+
     function layoutSnapshot() {
         return {
             sideOpen: regionOpen(),
             narrow: Boolean(Layout.Narrow()),
             composerActive: Boolean(Composer.Active()),
+            routeKind: routeKindValue(),
         };
     }
 
     function togglePanel(force) {
-        const sideOpenNow = regionOpen();
-        const visible = openState() && !sideOpenNow;
+        const routeKind = routeKindValue();
+        const composerActive = Boolean(Composer.Active());
+        const onThread = routeKind === "session" && composerActive;
+        const narrowNow = onThread && Boolean(Layout.Narrow());
+        const sideOpenNow = onThread && regionOpen();
+        const visible = util.shouldShowPanel({
+            open: openState(),
+            routeKind,
+            composerActive,
+            narrow: narrowNow,
+            sideOpen: sideOpenNow,
+        });
         const want = typeof force === "boolean" ? force : !visible;
         if (want) {
             panelStore.Set({ open: true });
@@ -253,7 +292,9 @@ module.exports = plugin.defineWindow((ctx) => {
             startSideWatch();
             fire();
             if (!state.loaded || Date.now() - state.loadedAt > 15000) void refresh();
-            if (sideOpenNow) Toast.Info("Workspace deck hidden", "Close the side panel to show it.");
+            if (!onThread) Toast.Info("Workspace deck hidden", "Open a thread to show it.");
+            else if (narrowNow) Toast.Info("Workspace deck hidden", "Widen the window to show it.");
+            else if (sideOpenNow) Toast.Info("Workspace deck hidden", "Close the side panel to show it.");
             return;
         }
         if (dialogOpen) closeScriptDialog();
@@ -648,7 +689,7 @@ module.exports = plugin.defineWindow((ctx) => {
             label: envName(),
             icon: "monitor",
             title: "Workspace deck",
-            pressed: openState() && !state.sideOpen,
+            pressed: panelPressed(),
         }),
         run: () => togglePanel(),
     });
@@ -692,7 +733,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const version = [panelStore.Version(), changed.Version(), envName()].join("|");
             return view.Memo("deck-trigger", version, () =>
                 views.renderTrigger({
-                    open: openState() && !state.sideOpen,
+                    open: panelPressed(),
                     envName: envName(),
                     onToggle: () => togglePanel(),
                 })
@@ -705,27 +746,32 @@ module.exports = plugin.defineWindow((ctx) => {
         at: "window.overlay",
         render: (view, props) => {
             slotDirectory = props && props.directory ? util.stripSlash(props.directory) : "";
-            const directory = currentDirectory();
-            if (directory && state.requestedDirectory !== directory) {
-                state.requestedDirectory = directory;
-                task.defer(() => scheduleRefresh());
-            }
             const layout = layoutSnapshot();
             if (util.layoutWatchChanged(state, layout)) {
                 state.sideOpen = layout.sideOpen;
                 state.narrow = layout.narrow;
                 state.composerActive = layout.composerActive;
-                task.defer(() => fire());
+                state.routeKind = layout.routeKind;
+                task.defer(() => {
+                    syncSideWatch();
+                    fire();
+                });
             }
             const showPanel = util.shouldShowPanel({
                 open: openState(),
                 dialogOpen,
                 anyDialogOpen: Boolean(Dialog.AnyOpen()),
+                routeKind: layout.routeKind,
                 composerActive: layout.composerActive,
                 narrow: layout.narrow,
                 sideOpen: layout.sideOpen,
             });
             if (!showPanel) return null;
+            const directory = currentDirectory();
+            if (directory && state.requestedDirectory !== directory) {
+                state.requestedDirectory = directory;
+                task.defer(() => scheduleRefresh());
+            }
             const prefsNow = prefsStore.Get() || {};
             const appsNow = Workspace.OpenInApps() || [];
             const preferredNow = util.pickPreferredApp(appsNow, prefsNow.editorId || null);
@@ -804,9 +850,20 @@ module.exports = plugin.defineWindow((ctx) => {
     Sessions.Changed.Connect(() => {
         if (state.view === "projects") fire();
     });
+    if (App.RouteChanged && typeof App.RouteChanged.Connect === "function") {
+        App.RouteChanged.Connect(() => {
+            const layoutChanged = syncLayoutState(false);
+            syncSideWatch();
+            if (!layoutChanged && state.routeKind === "session" && state.composerActive) fire();
+        });
+    }
     Sessions.RoutedChanged.Connect(() => {
-        fire();
-        scheduleRefresh();
+        const layoutChanged = syncLayoutState(false);
+        syncSideWatch();
+        if (state.routeKind === "session" && state.composerActive) {
+            if (!layoutChanged) fire();
+            scheduleRefresh();
+        }
     });
     Servers.Changed.Connect(() => {
         fire();
@@ -825,6 +882,7 @@ module.exports = plugin.defineWindow((ctx) => {
     state.sideOpen = initialLayout.sideOpen;
     state.narrow = initialLayout.narrow;
     state.composerActive = initialLayout.composerActive;
-    watchSideRegion();
+    state.routeKind = initialLayout.routeKind;
+    syncSideWatch();
     void refresh();
 });

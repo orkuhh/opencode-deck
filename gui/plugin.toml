@@ -1,7 +1,7 @@
 id = "deck"
 name = "Deck"
 version = "1.0.0"
-contract = "1.21"
+contract = "1.22"
 description = "Floating workspace card with project switching, editor launcher, project scripts, and provider usage"
 entry = "init.js"
 capabilities = ["terminal", "workspace-write"]
